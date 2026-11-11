@@ -118,6 +118,9 @@ void VarsWidget::_processSelection()
 
     QModelIndexList selIdxs = _varsSelectModel->selection().indexes();
 
+    if ( !_isVarUnitsCompatible(selIdxs) ) {
+        return;
+    }
     _plotVariables(selIdxs);
 }
 
@@ -284,6 +287,24 @@ void VarsWidget::_plotVariables(const QModelIndexList &varIdxs)
             }
         }
     }
+}
+
+bool VarsWidget::_isVarUnitsCompatible(const QModelIndexList &varIdxs)
+{
+    foreach (QModelIndex varIdx, varIdxs) {
+        QString varName = _varsFilterModel->data(varIdx).toString();
+        QString error;
+        if ( ! _plotModel->isCurvesValid(_timeName,
+                                         _timeName,varName,
+                                         "", "", &error)) {
+            QMessageBox msgBox;
+            msgBox.setText(error);
+            msgBox.exec();
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void VarsWidget::_runsRefreshed()

@@ -853,12 +853,56 @@ QStringList PlotBookModel::lineStyles() const
     return styles;
 }
 
+bool PlotBookModel::isCurvesValid(const QString &tname,
+                                  const QString &xname, const QString &yname,
+                                  const QString &xunit, const QString &yunit,
+                                  QString *error)
+{
+    for ( int i = 0; i < _runs->runPaths().size(); ++i) {
+        CurveModel* curveModel = createCurve(i,tname,xname,yname,error);
+        if ( !error->isEmpty() ) {
+            delete curveModel;
+            *error = QString("run=%1: %2").arg(_runs->runPaths().at(i))
+                                          .arg(*error);
+            return false;
+        }
+        if ( !curveModel ) {
+            continue; // e.g. sie or external program
+        }
+        QList<QPair<QString,CurveModelParameter*> > vars;
+        vars << qMakePair(xunit,curveModel->x())
+             << qMakePair(yunit,curveModel->y());
+        for ( int j = 0; j < vars.size(); ++j ) {
+            QString dpUnit = vars.at(j).first;
+            QString logUnit = vars.at(j).second->unit();
+            if ( dpUnit.isEmpty() || dpUnit == "--" || dpUnit == logUnit ) {
+                continue;
+            }
+            if ( !Unit::isUnit(logUnit) || !Unit::isUnit(dpUnit) ||
+                 !Unit::canConvert(logUnit,dpUnit) ) {
+                *error = QString("Cannot convert logged unit {%1} to "\
+                                 "DP unit {%2}\n"
+                                 "    variable: %3\n"
+                                 "    run: %4")
+                         .arg(logUnit).arg(dpUnit)
+                         .arg(vars.at(j).second->name())
+                         .arg(_runs->runPaths().at(i));
+
+                delete curveModel;
+                return false;
+            }
+        }
+        delete curveModel;
+    }
+    return true;
+}
+
 CurveModel *PlotBookModel::createCurve(int row,
                                        const QString &tName,
                                        const QString &xName,
-                                       const QString &yName)
+                                       const QString &yName, QString *error)
 {
-    return _runs->curveModel(row,tName,xName,yName);
+    return _runs->curveModel(row,tName,xName,yName,error);
 }
 
 // i'th curve under curves idx
@@ -924,6 +968,8 @@ void PlotBookModel::refreshRuns()
 {
     _runs->refresh();
 
+    QString* error = nullptr;
+
     foreach (QModelIndex pageIdx, pageIdxs()) {
         foreach (QModelIndex plotIdx, plotIdxs(pageIdx)) {
             QModelIndex curvesIdx = getIndex(plotIdx, "Curves","Plot");
@@ -933,7 +979,8 @@ void PlotBookModel::refreshRuns()
                 CurveModel* newCurveModel = _runs->curveModel(runID,
                                                        curveModel->t()->name(),
                                                        curveModel->x()->name(),
-                                                       curveModel->y()->name());
+                                                       curveModel->y()->name(),
+                                                       error);
                 if ( newCurveModel ) {
                     // The refreshed runs have the original curve model t,x,y
                     // Replace original curve model with new run curve model
@@ -962,7 +1009,8 @@ void PlotBookModel::refreshRuns()
             CurveModel* newCurveModel = _runs->curveModel(runID,
                                                        curveModel->t()->name(),
                                                        curveModel->x()->name(),
-                                                       curveModel->y()->name());
+                                                       curveModel->y()->name(),
+                                                       error);
             if ( newCurveModel ) {
                 // The refreshed runs have the original curve model t,x,y
                 // Replace original curve model with new run curve model
@@ -3028,7 +3076,12 @@ void PlotBookModel::createCurves(QModelIndex curvesIdx,
             }
         }
 
-        CurveModel* curveModel = createCurve(r,timeName,timeName,yName);
+        QString error;
+        CurveModel* curveModel = createCurve(r,timeName,timeName,yName,&error);
+        if ( ! error.isEmpty() ) {
+            fprintf(stderr, "%s", error.toLatin1().constData());
+            exit(-1);
+        }
         if ( !curveModel ) {
             // This should not happen
             fprintf(stderr, "koviz [bad scoobs]: bookmodel.cpp\n"

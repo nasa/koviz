@@ -61,8 +61,18 @@ void XAxisLabelView::dropEvent(QDropEvent *event)
                     QString yName = _bookModel()->getDataString(curveIdx,
                                                          "CurveYName", "Curve");
                     QString xName = dropString;
+                    QString error;
                     CurveModel* curveModel = _bookModel()->createCurve(runRow,
-                                                             tName,xName,yName);
+                                                             tName,xName,yName,
+                                                             &error);
+                    if ( !error.isEmpty() )  {
+                        QMessageBox msgBox;
+                        msgBox.setText(error);
+                        msgBox.exec();
+                        isError = true;
+                        break;
+
+                    }
                     QString xUnit = curveModel->x()->unit();
                     _bookModel()->setData(xNameIdx,xName);
                     _bookModel()->setData(xUnitIdx,xUnit);

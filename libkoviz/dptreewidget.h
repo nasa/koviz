@@ -98,7 +98,7 @@ private:
                           const QString &defaultColor,
                           const QString &defaultLineStyle);
     bool _isDP(const QString& fp);
-    bool _isDPUnitsCompatible(const QString& dpfile);
+    bool _isDPUnitsCompatible(const QString& dpfile, QString* error);
     QString _descrPlotTitle(DPPlot* plot);
 
     static QString _err_string;

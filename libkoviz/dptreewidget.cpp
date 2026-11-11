@@ -297,7 +297,13 @@ void DPTreeWidget::_dpTreeViewCurrentChanged(const QModelIndex &currIdx,
             }
         }
         if ( !isPage && !isTable ) {
-            if ( !_isDPUnitsCompatible(fp) ) {
+            QString error;
+            if ( !_isDPUnitsCompatible(fp,&error) ) {
+                QMessageBox msgBox;
+                QString msg = QString("Sorry, cannot load DP file=%1\n"
+                                      "%2").arg(fp).arg(error);
+                msgBox.setText(msg);
+                msgBox.exec();
                 return;
             }
             int nPages0 = _bookModel->pageIdxs().size();
@@ -322,6 +328,11 @@ void DPTreeWidget::_dpTreeViewCurrentChanged(const QModelIndex &currIdx,
 void DPTreeWidget::_loadDPFiles()
 {
     foreach (QString dp, _dpFiles ) {
+        QString error;
+        if ( !_isDPUnitsCompatible(dp, &error) ) {
+            fprintf(stderr, "%s\n",error.toLatin1().constData());
+            exit(-1);
+        }
         _createDP(dp);
     }
 
@@ -799,8 +810,13 @@ void DPTreeWidget::_createDPTables(const QString &dpfile)
                 _addChild(varItem, "TableVarFormat",   "");
 
                 // The actual data for the variable will be a trick curve model
+                QString error;
                 CurveModel* curveModel = _bookModel->createCurve(i, _timeName,
-                                                           _timeName,_timeName);
+                                                    _timeName,_timeName,&error);
+                if ( !error.isEmpty() ) {
+                    fprintf(stderr, "%s",error.toLatin1().constData());
+                    exit(-1);
+                }
                 if ( !curveModel ) {
                     _err_stream << "koviz [error]: couldn't find parameter:\n\n"
                                 << "        " << "("
@@ -820,8 +836,13 @@ void DPTreeWidget::_createDPTables(const QString &dpfile)
                 QStandardItem *varItem = _addChild(varsItem,"TableVar");
 
                 // The actual data for the variable will be a trick curve model
+                QString error;
                 CurveModel* curveModel = _bookModel->createCurve(i, _timeName,
-                                                      var.name(), var.name());
+                                                 var.name(), var.name(),&error);
+                if ( !error.isEmpty() ) {
+                    fprintf(stderr, "%s",error.toLatin1().constData());
+                    exit(-1);
+                }
                 if ( !curveModel ) {
                     _err_stream << "koviz [error]: couldn't find parameter:\n\n"
                                 << "        " << "("
@@ -928,8 +949,13 @@ CurveModel* DPTreeWidget::_addCurve(QStandardItem *curvesItem,
         }
 
         if ( !curveModel ) {
+            QString error;
             curveModel = _bookModel->createCurve(runId,
-                                                 _timeName, xName, yName);
+                                               _timeName, xName, yName, &error);
+            if ( ! error.isEmpty() ) {
+                fprintf(stderr, "%s", error.toLatin1().constData());
+                exit(-1);
+            }
         }
 
         if ( !curveModel ) {
@@ -947,10 +973,16 @@ CurveModel* DPTreeWidget::_addCurve(QStandardItem *curvesItem,
 
                 QList<CurveModel*> inputCurves;
                 foreach ( Parameter inputParam, dpprogram->inputParams() ) {
+                    QString error;
                     CurveModel* inputCurve = _bookModel->createCurve(runId,
                                                              _timeName,
                                                              _timeName,
-                                                             inputParam.name());
+                                                             inputParam.name(),
+                                                             &error);
+                    if ( ! error.isEmpty() ) {
+                        fprintf(stderr, "%s", error.toLatin1().constData());
+                        exit(-1);
+                    }
                     if ( inputCurve ) {
                         inputCurves << inputCurve;
                     } else {
@@ -1017,7 +1049,13 @@ CurveModel* DPTreeWidget::_addCurve(QStandardItem *curvesItem,
                 xUnit = "--";
             }
             txyParams << "(" + _timeName  + " , " + xName + " , " + yName + ")";
-            curveModel = _bookModel->createCurve(runId,_timeName,xName,yName);
+            QString error;
+            curveModel = _bookModel->createCurve(runId,_timeName,
+                                                 xName,yName,&error);
+            if ( ! error.isEmpty() ) {
+                fprintf(stderr, "%s",error.toLatin1().constData());
+                exit(-1);
+            }
             if ( curveModel ) {
                 x = xyPair->x();
                 y = xyPair->y();
@@ -1281,10 +1319,8 @@ CurveModel* DPTreeWidget::_addCurve(QStandardItem *curvesItem,
 // Unit::scale() hard exits if not, so warn and refuse to load the DP.
 // DP units that are empty or "--" are not converted, so they always pass.
 // Exact "--" (not canConvert(dpUnit,"--")) matches the bookmodel guards.
-bool DPTreeWidget::_isDPUnitsCompatible(const QString &dpfile)
+bool DPTreeWidget::_isDPUnitsCompatible(const QString &dpfile, QString *error)
 {
-    QStringList errs;
-
     DPProduct dp(dpfile);
     foreach (DPPage* page, dp.pages() ) {
         foreach ( DPPlot* plot, page->plots() ) {
@@ -1300,48 +1336,21 @@ bool DPTreeWidget::_isDPUnitsCompatible(const QString &dpfile)
                     xName = _timeName;
                 }
 
-                CurveModel* curveModel = _bookModel->createCurve(0,_timeName,
-                                                                 xName,yName);
-                if ( !curveModel ) {
-                    continue; // e.g. sie or external program
+                if ( ! _bookModel->isCurvesValid(_timeName, xName,yName,
+                                                 dpcurve->x()->unit(),
+                                                 dpcurve->y()->unit(), error)){
+                    return false;
                 }
-
-                QList<QPair<DPVar*,CurveModelParameter*> > vars;
-                vars << qMakePair(dpcurve->x(),curveModel->x())
-                     << qMakePair(dpcurve->y(),curveModel->y());
-                for ( int i = 0; i < vars.size(); ++i ) {
-                    QString dpUnit = vars.at(i).first->unit();
-                    QString logUnit = vars.at(i).second->unit();
-                    if ( dpUnit.isEmpty() || dpUnit == "--" ||
-                         dpUnit == logUnit ) {
-                        continue;
-                    }
-                    if ( !Unit::isUnit(logUnit) || !Unit::isUnit(dpUnit) ||
-                         !Unit::canConvert(logUnit,dpUnit) ) {
-                        QString err = QString("%1 {%2} -> {%3}")
-                                             .arg(vars.at(i).second->name())
-                                             .arg(logUnit).arg(dpUnit);
-                        if ( !errs.contains(err) ) {
-                            errs << err;
-                        }
-                    }
-                }
-
-                delete curveModel;
             }
         }
     }
-
-    if ( !errs.isEmpty() ) {
-        QMessageBox msgBox;
-        QString msg = QString("Sorry, cannot load %1.\n"
-                              "DP units are incompatible with logged units:\n"
-                              "    %2\n")
-                              .arg(QFileInfo(dpfile).fileName())
-                              .arg(errs.join("\n    "));
-        msgBox.setText(msg);
-        msgBox.exec();
-        return false;
+    foreach (DPTable* table, dp.tables() ) {
+        foreach (DPVar var, table->vars() ) {
+            if ( !_bookModel->isCurvesValid(_timeName, _timeName, var.name(),
+                                            "", var.unit(), error) ) {
+                return false;
+            }
+        }
     }
 
     return true;

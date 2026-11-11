@@ -1933,10 +1933,16 @@ void PlotMainWindow::_runsRefreshed()
                             // Last curve idx in plot
                             QModelIndex cidx = varHash.values().last();
 
+                            QString error;
                             CurveModel* curveModel = _runs->curveModel(r,
                                                              tName,
                                                              xName,
-                                                             yName);
+                                                             yName,&error);
+                            if ( ! error.isEmpty() ) {
+                                fprintf(stderr, "%s",
+                                        error.toLatin1().constData());
+                                exit(-1);
+                            }
 
                             QModelIndex idx = _runs->runsModel()->index(r,0);
                             int runId = _runs->runsModel()->data(idx).toInt();

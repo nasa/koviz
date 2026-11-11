@@ -32,6 +32,15 @@ void BookViewTabWidget::dropEvent(QDropEvent *event)
                 if ( kovizType == "VarsModel" ) {
                     // TODO:time and unit overrides needs to be in book model
                     QString hardCodedTime("sys.exec.out.time");
+                    QString error;
+                    if ( !_bookModel->isCurvesValid(hardCodedTime,hardCodedTime,
+                                                   dropString,"","",&error)) {
+                        QMessageBox msgBox;
+                        msgBox.setText(error);
+                        msgBox.exec();
+                        event->ignore();
+                        return;
+                    }
                     QStringList emptyUnitOverrides;
                     QStandardItem* pageItem = _bookModel->createPageItem();
                     QStandardItem* plotItem = _bookModel->createPlotItem(

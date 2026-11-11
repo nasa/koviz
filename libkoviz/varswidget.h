@@ -85,6 +85,7 @@ private:
 
     QStandardItemModel* _createVarsModel(Runs* runs);
 
+    bool _isVarUnitsCompatible(const QModelIndexList &varIdxs);
 
 private slots:
     void _varsSearchBoxTextChanged(const QString& rx);

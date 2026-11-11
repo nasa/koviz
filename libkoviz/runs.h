@@ -55,7 +55,8 @@ class Runs : public QObject
     CurveModel* curveModel(int row,
                            const QString& tName,
                            const QString& xName,
-                           const QString& yName) const;
+                           const QString& yName,
+                           QString* error) const;
     QStandardItemModel* runsModel();
     bool isValidRunPath(const QString& runPath);
 
@@ -117,6 +118,9 @@ class Runs : public QObject
                            const QString& filterPattern,
                            const QString& excludePattern,
                            uint beginRun, uint endRun);
+
+    bool _overrideUnit(CurveModelParameter* param,const QString& mapUnit,
+                       QString* error) const;
 
     static QString _err_string;
     static QTextStream _err_stream;

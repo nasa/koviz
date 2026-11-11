@@ -99,8 +99,13 @@ public:
 
     QStringList lineStyles() const;
 
+    bool isCurvesValid(const QString &tname,
+                       const QString &xname, const QString &yname,
+                       const QString &xunit, const QString &yunit,
+                       QString *error);
     CurveModel* createCurve(int row, const QString& tName,
-                            const QString& xName, const QString& yName);
+                            const QString& xName, const QString& yName,
+                            QString* error);
     CurveModel* getCurveModel(const QModelIndex& curvesIdx, int i) const;
     CurveModel* getCurveModel(const QModelIndex& idx) const;
     void refreshRuns();

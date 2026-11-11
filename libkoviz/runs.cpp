@@ -369,7 +369,8 @@ void Runs::_init()
 CurveModel *Runs::curveModel(int row,
                              const QString &tName,
                              const QString &xName,
-                             const QString &yName) const
+                             const QString &yName,
+                             QString* error ) const
 {
     CurveModel* curveModel = 0;
     if ( row < 0 || row >= _runs.size() ) {
@@ -439,7 +440,10 @@ CurveModel *Runs::curveModel(int row,
             MapValue mapval(val);
             if ( mapval.name() == curveModel->t()->name() ) {
                 if ( !mapval.unit().isEmpty() ) {
-                    curveModel->t()->setUnit(mapval.unit());
+                    if ( !_overrideUnit(curveModel->t(),mapval.unit(),error) ) {
+                        delete curveModel;
+                        return 0;
+                    }
                 }
                 if ( mapval.bias() != 0.0 ) {
                     curveModel->t()->setBias(mapval.bias());
@@ -450,7 +454,10 @@ CurveModel *Runs::curveModel(int row,
             }
             if ( mapval.name() == curveModel->x()->name() ) {
                 if ( !mapval.unit().isEmpty() ) {
-                    curveModel->x()->setUnit(mapval.unit());
+                    if ( !_overrideUnit(curveModel->x(),mapval.unit(),error) ) {
+                        delete curveModel;
+                        return 0;
+                    }
                 }
                 if ( mapval.bias() != 0.0 ) {
                     curveModel->x()->setBias(mapval.bias());
@@ -458,10 +465,13 @@ CurveModel *Runs::curveModel(int row,
                 if ( mapval.scale() != 1.0 ) {
                     curveModel->x()->setScale(mapval.scale());
                 }
-
-            } else if ( mapval.name() == curveModel->y()->name() ) {
+            }
+            if ( mapval.name() == curveModel->y()->name() ) {
                 if ( !mapval.unit().isEmpty() ) {
-                    curveModel->y()->setUnit(mapval.unit());
+                    if ( !_overrideUnit(curveModel->y(),mapval.unit(),error) ) {
+                        delete curveModel;
+                        return 0;
+                    }
                 }
                 if ( mapval.bias() != 0.0 ) {
                     curveModel->y()->setBias(mapval.bias());
@@ -1261,4 +1271,36 @@ QStringList Runs::_runsSubset(const QStringList& runsList,
     }
 
     return subset;
+}
+
+bool Runs::_overrideUnit(CurveModelParameter *param, const QString &mapUnit,
+                         QString *error) const
+{
+    if ( param->unit() == mapUnit ) {
+        // No real override since mapUnit already same as param unit
+        return true;
+    }
+
+    if ( param->unit().isEmpty() ||
+         Unit::canConvert(param->unit(),"--")) {
+        param->setUnit(mapUnit);
+    } else {
+        // Error
+        QString msg = QString("koviz [error]: Attempting to override unit for "
+                          "var=%1 using a map (file). The internal "
+                          "units for this variable are %2 and mapfile override "
+                          "unit is %3.  One may only "
+                          "override the units for a variable when the units "
+                          "are unset or unitless e.g. {--}.\n").
+                          arg(param->name()).arg(param->unit()).arg(mapUnit);
+        if ( error != nullptr ) {
+            *error = msg;
+            return false;
+        } else {
+            fprintf(stderr, "%s\n", msg.toLatin1().constData());
+            exit(-1);
+        }
+    }
+
+    return true;
 }
