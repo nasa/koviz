@@ -2052,9 +2052,6 @@ QPainterPath* PlotBookModel::_createCurvesErrorPath(
     if ( curveYUnit1.isEmpty() || curveYUnit1 == "--" ) {
         curveYUnit1 = c1->y()->unit();
     }
-
-    bool canConvert = Unit::canConvert(curveYUnit0,curveYUnit1);
-
     if (!_timeNames.contains(curveXName0)) {
         // TODO: error plot when x is not time e.g. x/y position
         //       d=sqrt((x0-x1)*(x0-x1)+(y0-y1)*(y0-y1))
@@ -2062,14 +2059,19 @@ QPainterPath* PlotBookModel::_createCurvesErrorPath(
                        "Aborting!\n");
         exit(-1);
     }
-    if ( curveXName0 != curveXName1 || curveXUnit0 != curveXUnit1 ) {
-        fprintf(stderr,"koviz [todo]: Handle error plot when xynames or xunits "
-                       "are different.\n  Aborting!\n");
+    if ( curveXName0 != curveXName1 ) {
+        fprintf(stderr,"koviz [todo]: Handle error plot when xynames "
+                       "are different.\nAborting!\n");
         exit(-1);
     }
-    if ( !canConvert ) {
+    if ( !Unit::canConvert(curveXUnit0,curveXUnit1) ) {
         fprintf(stderr,"koviz [error]: Attempting to error plot two variables "
-                       "with incompatible units.\n");
+                       "with incompatible x units.\n");
+        exit(-1);
+    }
+    if ( !Unit::canConvert(curveYUnit0,curveYUnit1) ) {
+        fprintf(stderr,"koviz [error]: Attempting to error plot two variables "
+                       "with incompatible y units.\n");
         exit(-1);
     }
 
@@ -2150,8 +2152,8 @@ QPainterPath* PlotBookModel::_createCurvesErrorPath(
         } else if ( t0 < t1 ) {
             i0->next();
             while ( !i0->isDone() ) {
-                double t00 = xs0*i0->t()+xb0;
-                double dtt = qAbs(t1-t00);
+                double t00 = xs0*tus0*i0->t()+xb0;
+                double dtt = qAbs(t1 - t00);
                 if ( dtt < qAbs(t0-t1) ) {
                     t0 = t00;
                     y0 = yus0*i0->y()+yub0;
@@ -2168,7 +2170,7 @@ QPainterPath* PlotBookModel::_createCurvesErrorPath(
         } else if ( t0 > t1 ) {
             i1->next();
             while ( !i1->isDone() ) {
-                double t11 = xs1*i1->t()+xb1;
+                double t11 = xs1*tus1*i1->t()+xb1;
                 double dtt = qAbs(t0-t11);
                 if ( dtt < qAbs(t1-t0) ) {
                     t1 = t11;
