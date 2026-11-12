@@ -2085,30 +2085,16 @@ QPainterPath* PlotBookModel::_createCurvesErrorPath(
     double xs1 = getDataDouble(idx1,"CurveXScale","Curve");
 
     // Get time unit scales (note: no time unit bias)
-    double tus0 = 1.0;
-    double tus1 = 1.0;
-    QString dpXUnits = getDataString(idx0,"CurveXUnit","Curve");
-    if ( !dpXUnits.isEmpty() ) {
-        tus0 = Unit::scale(c0->x()->unit(),dpXUnits);
-        tus1 = Unit::scale(c1->x()->unit(),dpXUnits);
-    } else {
-        tus1 = Unit::scale(c1->x()->unit(),c0->x()->unit());
-    }
+    // Convert both curves to curve0's resolved units (DP unit, or
+    // logged unit if the DP unit is empty or "--")
+    double tus0 = Unit::scale(c0->x()->unit(),curveXUnit0);
+    double tus1 = Unit::scale(c1->x()->unit(),curveXUnit0);
 
-    double yus0 = 1.0;
-    double yub0 = 0.0;
-    double yus1 = 1.0;
-    double yub1 = 0.0;
-    QString dpUnits0 = getDataString(idx0,"CurveYUnit","Curve");
-    if ( !dpUnits0.isEmpty() ) {
-        yus0 = Unit::scale(c0->y()->unit(),dpUnits0);
-        yub0 = Unit::bias(c0->y()->unit(),dpUnits0);
-        yus1 = Unit::scale(c1->y()->unit(),dpUnits0);
-        yub1 = Unit::bias(c1->y()->unit(),dpUnits0);
-    } else {
-        yus1 = Unit::scale(c1->y()->unit(),c0->y()->unit());
-        yub1 = Unit::bias(c1->y()->unit(),c0->y()->unit());
-    }
+    // Y unit scale/biases
+    double yus0 = Unit::scale(c0->y()->unit(),curveYUnit0);
+    double yub0 = Unit::bias(c0->y()->unit(),curveYUnit0);
+    double yus1 = Unit::scale(c1->y()->unit(),curveYUnit0);
+    double yub1 = Unit::bias(c1->y()->unit(),curveYUnit0);
 
     // By default the tolerance is 0.000001
     double tolerance = getDataDouble(QModelIndex(),"TimeMatchTolerance");
