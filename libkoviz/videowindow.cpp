@@ -212,19 +212,7 @@ void VideoWindow::keyPressEvent(QKeyEvent *event)
 #endif
 #ifdef HAS_MPV
     if ( event->key() == Qt::Key_Space ) {
-        foreach (Video* video, _videos) {
-            if (video->mpv) {
-                char* prop = mpv_get_property_string(video->mpv,"pause");
-                if ( prop ) {
-                    if ( !strcmp(prop,"no") ) {
-                        mpv_set_option_string(video->mpv,"pause","yes");
-                    } else {
-                        mpv_set_option_string(video->mpv,"pause","no");
-                    }
-                    mpv_free(prop);
-                }
-            }
-        }
+        _togglePause();
     } else {
        QWidget::keyPressEvent(event);
     }
@@ -302,6 +290,13 @@ void VideoWindow::handle_mpv_event(Video* video, mpv_event *event)
             } else if (prop->format == MPV_FORMAT_NONE) {
                 statusBar()->showMessage("");
             }
+        }
+        break;
+    }
+    case MPV_EVENT_CLIENT_MESSAGE: {
+        mpv_event_client_message* msg = (mpv_event_client_message*)event->data;
+        if (msg->num_args >= 1 && !strcmp(msg->args[0],"koviz-toggle-pause")) {
+            _togglePause();
         }
         break;
     }
@@ -560,6 +555,18 @@ Video* VideoWindow::_create_video()
         throw std::runtime_error("mpv failed to initialize");
     }
 
+    // rebind SPACE in mpv child window to send koviz a message
+    const char* defSection[] = {"define-section", "koviz-keys",
+                                "SPACE script-message koviz-toggle-pause",
+                                "force", NULL};
+    const char* enaSection[] = {"enable-section", "koviz-keys", NULL};
+    int r1 = mpv_command(mpv, defSection);
+    int r2 = mpv_command(mpv, enaSection);
+    if ( r1 < 0 || r2 < 0 ) {
+        fprintf(stderr, "koviz [warning]: could not rebind mpv SPACE; "
+                        "spacebar in a video pauses only that video\n");
+    }
+
     Video* video = new Video();
     video->fileName = "";     // This will be set in set_videos()
     video->timeOffset = 0.0;  // Ditto
@@ -572,6 +579,25 @@ Video* VideoWindow::_create_video()
     return 0; // Nothing to do with no mpv
 #endif
 }
+
+#ifdef HAS_MPV
+void VideoWindow::_togglePause()
+{
+    foreach (Video* video, _videos) {
+        if (video->mpv) {
+            char* prop = mpv_get_property_string(video->mpv,"pause");
+            if ( prop ) {
+                if ( !strcmp(prop,"no") ) {
+                    mpv_set_option_string(video->mpv,"pause","yes");
+                } else {
+                    mpv_set_option_string(video->mpv,"pause","no");
+                }
+                mpv_free(prop);
+            }
+        }
+    }
+}
+#endif
 
 VideoWindow::~VideoWindow()
 {
