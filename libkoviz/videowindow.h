@@ -120,6 +120,7 @@ private:
 #ifdef HAS_MPV
     void handle_mpv_event(Video* video, mpv_event *event);
     void _togglePause();
+    void _syncPausedVideos(Video* referenceVideo);
 #endif
 };
 

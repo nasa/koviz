@@ -272,10 +272,13 @@ void VideoWindow::handle_mpv_event(Video* video, mpv_event *event)
                 int ret = mpv_get_property(video->mpv,"core-idle",
                                            MPV_FORMAT_FLAG, &isIdle);
                 if ( ret >= 0 ) {
-                    if ( !isIdle || isActiveWindow() ) {
-                        // If mpv playing, update time
-                        // If mpv paused but still active, update time
-                        // If mpv paused and koviz active, don't emit signal
+                    if ( !isIdle ) {
+                        // While playing, the video drives koviz time.
+                        // While paused, koviz owns time and mpv only displays it
+                        //
+                        // Paused videos never emit, so koviz's own
+                        // seeks (sync, step, seek) can't echo back
+                        // and cause feedback loops or livelock.
                         //
                         // If time change is tiny, video time really
                         // didn't change, so do not emit a signal to avoid
@@ -583,19 +586,68 @@ Video* VideoWindow::_create_video()
 #ifdef HAS_MPV
 void VideoWindow::_togglePause()
 {
+    // Reference video for syncing on pause: first video that was
+    // playing when spacebar pressed (not one paused at its end)
+    Video* referenceVideo = nullptr;
     foreach (Video* video, _videos) {
-        if (video->mpv) {
-            char* prop = mpv_get_property_string(video->mpv,"pause");
-            if ( prop ) {
-                if ( !strcmp(prop,"no") ) {
-                    mpv_set_option_string(video->mpv,"pause","yes");
-                } else {
-                    mpv_set_option_string(video->mpv,"pause","no");
-                }
-                mpv_free(prop);
-            }
+        int isPaused = 1;
+        if ( video->mpv &&
+             mpv_get_property(video->mpv,"pause",
+                              MPV_FORMAT_FLAG,&isPaused) >= 0 &&
+             !isPaused ) {
+            referenceVideo = video;
+            break;
         }
     }
+
+    const char* pause = referenceVideo ? "yes" : "no";
+    foreach (Video* video, _videos) {
+        if ( video->mpv ) {
+            mpv_set_property_string(video->mpv,"pause",pause);
+        }
+    }
+
+    if ( referenceVideo ) {
+        _syncPausedVideos(referenceVideo);
+    }
+}
+#endif
+
+// Seek all videos to the reference video's time so every visible
+// frame corresponds to the same moment as the plot's live coord.
+// The reference video is seeked too so all videos land on the
+// same exact (hr-seek) frame
+#ifdef HAS_MPV
+void VideoWindow::_syncPausedVideos(Video* referenceVideo)
+{
+    if ( !referenceVideo || !referenceVideo->mpv ) {
+        return;
+    }
+
+    double pos;
+    if ( mpv_get_property(referenceVideo->mpv,"time-pos",
+                          MPV_FORMAT_DOUBLE,&pos) < 0 ) {
+        return;
+    }
+    double t = pos - referenceVideo->timeOffset;
+
+    foreach (Video* video, _videos) {
+        double duration;
+        if ( !video->mpv ||
+             mpv_get_property(video->mpv,"duration",
+                              MPV_FORMAT_DOUBLE,&duration) < 0 ) {
+            continue;
+        }
+        double seekTime = t + video->timeOffset;
+        if ( seekTime < 0 || seekTime > duration ) {
+            continue;
+        }
+        QString com = QString("seek %1 absolute+exact").arg(seekTime,0,'f',6);
+        mpv_command_string(video->mpv, com.toLocal8Bit().data());
+    }
+
+    emit timechangedByMpv(t);
+    _lastTime = t;
 }
 #endif
 
